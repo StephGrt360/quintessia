@@ -501,7 +501,7 @@ class QUINTESSIA_Analyzer {
 		if ( ! $url || 'publish' !== get_post_status( $post_id ) ) {
 			return new WP_Error( 'quintessia-unpublished', 'Le contenu doit être publié pour être analysé.' );
 		}
-		@set_time_limit( 120 );
+		@set_time_limit( 300 );
 
 		if ( 'reading' === $step ) {
 			QUINTESSIA_Costs::reset();

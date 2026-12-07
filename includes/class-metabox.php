@@ -413,7 +413,7 @@ class QUINTESSIA_Metabox {
 		if ( ! is_array( $job_data ) || ( $job_data['token'] ?? '' ) !== $token ) {
 			exit;
 		}
-		@set_time_limit( 120 );
+		@set_time_limit( 300 );
 		ignore_user_abort( true );
 
 		if ( 'analyze' === $job ) {
@@ -459,9 +459,9 @@ class QUINTESSIA_Metabox {
 			return;
 		}
 		$status = $job_data['status'] ?? 'idle';
-		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 180 ) {
+		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 360 ) {
 			$status = 'error';
-			$job_data['message'] = 'L\'étape en cours a dépassé le délai maximum (3 minutes). Vérifiez la configuration PHP du serveur.';
+			$job_data['message'] = 'L\'étape en cours a dépassé le délai maximum (6 minutes). Vérifiez la configuration PHP du serveur.';
 			delete_transient( self::job_key( $post_id ) );
 		}
 		$response = array( 'status' => $status );
