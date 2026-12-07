@@ -384,10 +384,19 @@ class QUINTESSIA_Metabox {
 			'token'   => $token,
 			'started' => time(),
 		), 600 );
-		wp_remote_post( admin_url( 'admin-post.php' ), array(
-			'timeout'   => 0.01,
-			'blocking'  => false,
+
+		$headers = array();
+		if ( isset( $_SERVER['PHP_AUTH_USER'] ) ) {
+			$headers['Authorization'] = 'Basic ' . base64_encode(
+				$_SERVER['PHP_AUTH_USER'] . ':' . ( $_SERVER['PHP_AUTH_PW'] ?? '' )
+			);
+		}
+
+		$response = wp_remote_post( admin_url( 'admin-post.php' ), array(
+			'timeout'   => 5,
+			'blocking'  => true,
 			'sslverify' => apply_filters( 'https_local_ssl_verify', false ),
+			'headers'   => $headers,
 			'body'      => array(
 				'action' => 'quintessia_bg_run',
 				'token'  => $token,
@@ -397,6 +406,12 @@ class QUINTESSIA_Metabox {
 				'force'  => $force ? 1 : 0,
 			),
 		) );
+
+		$body = wp_remote_retrieve_body( $response );
+		if ( ! is_wp_error( $response ) && strpos( $body, 'QUINTESSIA_OK' ) !== false ) {
+			return true;
+		}
+		return false;
 	}
 
 	public static function bg_run() {
@@ -413,24 +428,56 @@ class QUINTESSIA_Metabox {
 		if ( ! is_array( $job_data ) || ( $job_data['token'] ?? '' ) !== $token ) {
 			exit;
 		}
+
+		echo 'QUINTESSIA_OK';
+		if ( function_exists( 'fastcgi_finish_request' ) ) {
+			fastcgi_finish_request();
+		} else {
+			if ( ob_get_level() ) {
+				@ob_end_flush();
+			}
+			flush();
+		}
+
 		@set_time_limit( 300 );
 		ignore_user_abort( true );
+		self::run_job( $post_id, $job, $force, $step );
+		exit;
+	}
+
+	private static function run_job( $post_id, $job, $force, $step = '' ) {
+		$job_key = self::job_key( $post_id );
 
 		if ( 'analyze' === $job ) {
 			if ( ! $step ) {
 				$step = 'reading';
 			}
-			$res = QUINTESSIA_Analyzer::run_step( $post_id, $step, $force );
-			if ( is_wp_error( $res ) ) {
-				set_transient( $job_key, array( 'status' => 'error', 'message' => $res->get_error_message() ), 300 );
-			} elseif ( is_string( $res ) ) {
-				self::launch_bg( $post_id, 'analyze', $force, $res );
-			} else {
+			while ( $step ) {
+				@set_time_limit( 300 );
+				$label   = self::$step_labels[ $step ] ?? $step;
+				$current = get_transient( $job_key );
+				if ( is_array( $current ) ) {
+					$current['step']  = $step;
+					$current['label'] = $label;
+					set_transient( $job_key, $current, 600 );
+				}
+
+				$res = QUINTESSIA_Analyzer::run_step( $post_id, $step, $force );
+
+				if ( is_wp_error( $res ) ) {
+					set_transient( $job_key, array( 'status' => 'error', 'message' => $res->get_error_message() ), 300 );
+					return;
+				}
+				if ( is_string( $res ) ) {
+					$step = $res;
+					continue;
+				}
 				delete_post_meta( $post_id, QUINTESSIA_Meta::ALERT );
 				set_transient( $job_key, array(
 					'status'  => 'done',
 					'message' => sprintf( 'Analyse terminée : %d intentions, %d prompts retenus, coût estimé %s €.', $res['kpi']['groups'], $res['kpi']['retained'], number_format( $res['cost_eur'], 3, ',', ' ' ) ),
 				), 300 );
+				return;
 			}
 		} elseif ( 'generate' === $job ) {
 			@set_time_limit( 300 );
@@ -444,7 +491,19 @@ class QUINTESSIA_Metabox {
 				), 300 );
 			}
 		}
-		exit;
+	}
+
+	private static function close_and_respond() {
+		@header( 'Content-Type: application/json; charset=utf-8' );
+		echo wp_json_encode( array( 'success' => true, 'data' => array( 'status' => 'running' ) ) );
+		if ( function_exists( 'fastcgi_finish_request' ) ) {
+			fastcgi_finish_request();
+		} else {
+			if ( ob_get_level() ) {
+				@ob_end_flush();
+			}
+			flush();
+		}
 	}
 
 	public static function ajax_status() {
@@ -459,9 +518,9 @@ class QUINTESSIA_Metabox {
 			return;
 		}
 		$status = $job_data['status'] ?? 'idle';
-		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 360 ) {
+		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 720 ) {
 			$status = 'error';
-			$job_data['message'] = 'L\'étape en cours a dépassé le délai maximum (6 minutes). Vérifiez la configuration PHP du serveur.';
+			$job_data['message'] = 'L\'étape en cours a dépassé le délai maximum (12 minutes). Vérifiez la configuration PHP du serveur.';
 			delete_transient( self::job_key( $post_id ) );
 		}
 		$response = array( 'status' => $status );
@@ -484,8 +543,16 @@ class QUINTESSIA_Metabox {
 		if ( is_array( $running ) && 'running' === ( $running['status'] ?? '' ) ) {
 			wp_send_json_error( array( 'message' => 'Une opération est déjà en cours sur cet article.' ), 429 );
 		}
-		self::launch_bg( $post_id, 'analyze', ! empty( $_POST['force'] ) );
-		wp_send_json_success( array( 'status' => 'running' ) );
+		$force    = ! empty( $_POST['force'] );
+		$launched = self::launch_bg( $post_id, 'analyze', $force );
+		if ( $launched ) {
+			wp_send_json_success( array( 'status' => 'running' ) );
+		}
+		self::close_and_respond();
+		@set_time_limit( 300 );
+		ignore_user_abort( true );
+		self::run_job( $post_id, 'analyze', $force );
+		exit;
 	}
 
 	public static function ajax_generate() {
@@ -494,8 +561,15 @@ class QUINTESSIA_Metabox {
 		if ( is_array( $running ) && 'running' === ( $running['status'] ?? '' ) ) {
 			wp_send_json_error( array( 'message' => 'Une opération est déjà en cours sur cet article.' ), 429 );
 		}
-		self::launch_bg( $post_id, 'generate' );
-		wp_send_json_success( array( 'status' => 'running' ) );
+		$launched = self::launch_bg( $post_id, 'generate' );
+		if ( $launched ) {
+			wp_send_json_success( array( 'status' => 'running' ) );
+		}
+		self::close_and_respond();
+		@set_time_limit( 300 );
+		ignore_user_abort( true );
+		self::run_job( $post_id, 'generate', false );
+		exit;
 	}
 
 	public static function ajax_reset() {
