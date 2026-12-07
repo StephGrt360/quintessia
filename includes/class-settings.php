@@ -114,10 +114,44 @@ class QUINTESSIA_Settings {
 			add_filter( 'sanitize_option_' . self::OPTION, array( __CLASS__, 'sanitize' ) );
 		}
 
+		if ( self::is_shared_network() ) {
+			$main = self::main_site_settings();
+			$local_raw = (array) get_option( self::OPTION, array() );
+			foreach ( self::NETWORK_KEYS as $nk ) {
+				if ( empty( $opts[ $nk ] ) && ! empty( $main[ $nk ] ) && ! array_key_exists( $nk, $local_raw ) ) {
+					$opts[ $nk ] = $main[ $nk ];
+				}
+			}
+		}
+
 		if ( null === $key ) {
 			return $opts;
 		}
 		return isset( $opts[ $key ] ) ? $opts[ $key ] : null;
+	}
+
+	private static function is_shared_network() {
+		if ( ! is_multisite() ) {
+			return false;
+		}
+		if ( get_current_blog_id() === get_main_site_id() ) {
+			return false;
+		}
+		$main_host = wp_parse_url( get_home_url( get_main_site_id() ), PHP_URL_HOST );
+		$this_host = wp_parse_url( home_url(), PHP_URL_HOST );
+		return $main_host === $this_host;
+	}
+
+	private static function main_site_settings() {
+		switch_to_blog( get_main_site_id() );
+		$raw = wp_parse_args( (array) get_option( self::OPTION, array() ), self::defaults() );
+		foreach ( self::SECRETS as $k ) {
+			if ( ! empty( $raw[ $k ] ) && is_string( $raw[ $k ] ) && QUINTESSIA_Crypto::is_encrypted( $raw[ $k ] ) ) {
+				$raw[ $k ] = QUINTESSIA_Crypto::decrypt( $raw[ $k ] );
+			}
+		}
+		restore_current_blog();
+		return $raw;
 	}
 
 	public static function init() {
@@ -135,6 +169,13 @@ class QUINTESSIA_Settings {
 	}
 
 	const SECRETS = array( 'ahrefs_key', 'anthropic_key', 'openai_key', 'mistral_key', 'bing_key', 'dfs_password', 'gsc_sa_json' );
+
+	const NETWORK_KEYS = array(
+		'provider', 'anthropic_key', 'anthropic_model', 'openai_key', 'openai_model',
+		'mistral_key', 'mistral_model', 'price_in', 'price_out', 'usd_eur',
+		'gsc_sa_json', 'bing_key', 'dfs_login', 'dfs_password',
+		'ahrefs_key', 'ahrefs_unit_eur',
+	);
 
 	public static function sanitize( $in ) {
 		$old = self::get();
@@ -217,11 +258,18 @@ class QUINTESSIA_Settings {
 		if ( ! $v ) {
 			return 'non renseigné';
 		}
+		$inherited = '';
+		if ( self::is_shared_network() && in_array( $key, self::NETWORK_KEYS, true ) ) {
+			$local_raw = (array) get_option( self::OPTION, array() );
+			if ( ! array_key_exists( $key, $local_raw ) || empty( $local_raw[ $key ] ) ) {
+				$inherited = ' (hérité du site principal)';
+			}
+		}
 		if ( 'gsc_sa_json' === $key ) {
 			$j = json_decode( $v, true );
-			return 'enregistré : ' . ( $j['client_email'] ?? 'compte de service' );
+			return 'enregistré : ' . ( $j['client_email'] ?? 'compte de service' ) . $inherited;
 		}
-		return '•••• ' . substr( $v, -4 );
+		return '•••• ' . substr( $v, -4 ) . $inherited;
 	}
 
 	/* ---------- Test des sources ---------- */
@@ -273,6 +321,9 @@ class QUINTESSIA_Settings {
 		?>
 		<div class="wrap quintessia-settings">
 			<h1>QuintessIA</h1>
+			<?php if ( self::is_shared_network() ) : ?>
+			<div class="notice notice-info inline"><p>Ce site fait partie d'un réseau Multisite. Les clés API et la configuration du moteur non renseignées ici sont héritées du <a href="<?php echo esc_url( get_admin_url( get_main_site_id(), 'options-general.php?page=quintessia' ) ); ?>">site principal</a>.</p></div>
+			<?php endif; ?>
 			<p>Par article : lecture du contenu, collecte des formulations réelles (Search Console, Bing, DataForSEO, Ahrefs en option), regroupement par intention, repérage des sites cités, note de chaque prompt sur 100, puis rédaction d'un bloc « L'essentiel » validé à la main.</p>
 
 			<p><button type="button" class="button" id="quintessia-test" data-nonce="<?php echo esc_attr( wp_create_nonce( 'quintessia-test' ) ); ?>">Tester les sources (après enregistrement)</button></p>
