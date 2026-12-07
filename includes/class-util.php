@@ -252,6 +252,10 @@ class QUINTESSIA_Costs {
 		return self::$log;
 	}
 
+	public static function restore( array $log ) {
+		self::$log = $log;
+	}
+
 	/** Estimation en euros à partir des réglages (prix unitaires). */
 	public static function euros( array $log ) {
 		$o     = QUINTESSIA_Settings::get();

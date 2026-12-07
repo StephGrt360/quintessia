@@ -29,7 +29,9 @@
 					return;
 				}
 				var d = r.data;
-				if ( 'done' === d.status ) {
+				if ( 'running' === d.status && d.label ) {
+					msg( $panel, d.label, 'info' );
+				} else if ( 'done' === d.status ) {
 					stopPoll();
 					if ( d.html ) {
 						$panel.html( d.html );

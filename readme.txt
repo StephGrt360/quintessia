@@ -2,7 +2,7 @@
 Contributors: optimize360
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.2.9
+Stable tag: 2.3.0
 License: GPLv2 or later
 
 Par article : lecture du contenu, prompts à servir trouvés et notés selon la méthode prompt-finder, puis bloc « L'essentiel » et FAQ validés à la main.

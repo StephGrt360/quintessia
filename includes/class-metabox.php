@@ -366,12 +366,21 @@ class QUINTESSIA_Metabox {
 		return 'quintessia-job-' . $post_id;
 	}
 
-	private static function launch_bg( $post_id, $job, $force = false ) {
+	private static $step_labels = array(
+		'reading' => 'Étape 1/3 : lecture de l\'article…',
+		'collect' => 'Étape 2/3 : collecte des sources…',
+		'group'   => 'Étape 3/3 : regroupement et scoring…',
+	);
+
+	private static function launch_bg( $post_id, $job, $force = false, $step = '' ) {
 		$token   = wp_generate_password( 40, false );
 		$job_key = self::job_key( $post_id );
+		$label   = $step ? ( self::$step_labels[ $step ] ?? $step ) : '';
 		set_transient( $job_key, array(
 			'status'  => 'running',
 			'action'  => $job,
+			'step'    => $step,
+			'label'   => $label,
 			'token'   => $token,
 			'started' => time(),
 		), 600 );
@@ -384,6 +393,7 @@ class QUINTESSIA_Metabox {
 				'token'  => $token,
 				'post'   => $post_id,
 				'job'    => $job,
+				'step'   => $step,
 				'force'  => $force ? 1 : 0,
 			),
 		) );
@@ -393,6 +403,7 @@ class QUINTESSIA_Metabox {
 		$post_id = isset( $_POST['post'] ) ? absint( $_POST['post'] ) : 0;
 		$token   = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
 		$job     = isset( $_POST['job'] ) ? sanitize_key( $_POST['job'] ) : '';
+		$step    = isset( $_POST['step'] ) ? sanitize_key( $_POST['step'] ) : '';
 		$force   = ! empty( $_POST['force'] );
 		if ( ! $post_id || ! $token || ! $job ) {
 			exit;
@@ -402,12 +413,18 @@ class QUINTESSIA_Metabox {
 		if ( ! is_array( $job_data ) || ( $job_data['token'] ?? '' ) !== $token ) {
 			exit;
 		}
-		@set_time_limit( 600 );
+		@set_time_limit( 120 );
 		ignore_user_abort( true );
+
 		if ( 'analyze' === $job ) {
-			$res = QUINTESSIA_Analyzer::run( $post_id, $force );
+			if ( ! $step ) {
+				$step = 'reading';
+			}
+			$res = QUINTESSIA_Analyzer::run_step( $post_id, $step, $force );
 			if ( is_wp_error( $res ) ) {
 				set_transient( $job_key, array( 'status' => 'error', 'message' => $res->get_error_message() ), 300 );
+			} elseif ( is_string( $res ) ) {
+				self::launch_bg( $post_id, 'analyze', $force, $res );
 			} else {
 				delete_post_meta( $post_id, QUINTESSIA_Meta::ALERT );
 				set_transient( $job_key, array(
@@ -416,6 +433,7 @@ class QUINTESSIA_Metabox {
 				), 300 );
 			}
 		} elseif ( 'generate' === $job ) {
+			@set_time_limit( 300 );
 			$res = QUINTESSIA_Generator::run( $post_id );
 			if ( is_wp_error( $res ) ) {
 				set_transient( $job_key, array( 'status' => 'error', 'message' => $res->get_error_message() ), 300 );
@@ -441,12 +459,15 @@ class QUINTESSIA_Metabox {
 			return;
 		}
 		$status = $job_data['status'] ?? 'idle';
-		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 540 ) {
+		if ( 'running' === $status && ( time() - ( $job_data['started'] ?? 0 ) ) > 180 ) {
 			$status = 'error';
-			$job_data['message'] = 'Le traitement a dépassé le délai maximum (9 minutes).';
+			$job_data['message'] = 'L\'étape en cours a dépassé le délai maximum (3 minutes). Vérifiez la configuration PHP du serveur.';
 			delete_transient( self::job_key( $post_id ) );
 		}
 		$response = array( 'status' => $status );
+		if ( 'running' === $status && ! empty( $job_data['label'] ) ) {
+			$response['label'] = $job_data['label'];
+		}
 		if ( 'done' === $status || 'error' === $status ) {
 			$response['message'] = $job_data['message'] ?? '';
 			if ( 'done' === $status ) {

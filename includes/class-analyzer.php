@@ -480,28 +480,105 @@ class QUINTESSIA_Analyzer {
 		}
 		@set_time_limit( 300 ); // phpcs:ignore -- appels externes successifs.
 		QUINTESSIA_Costs::reset();
+		$state = array( 'notes' => array(), 'costs' => array() );
+		$state = self::step_reading( $post_id, $state, $force );
+		if ( is_wp_error( $state ) ) {
+			return $state;
+		}
+		$state = self::step_collect( $post_id, $state, $force );
+		if ( is_wp_error( $state ) ) {
+			return $state;
+		}
+		return self::step_group( $post_id, $state );
+	}
 
+	private static function state_key( $post_id ) {
+		return 'quintessia-state-' . $post_id;
+	}
+
+	public static function run_step( $post_id, $step, $force = false ) {
+		$url = get_permalink( $post_id );
+		if ( ! $url || 'publish' !== get_post_status( $post_id ) ) {
+			return new WP_Error( 'quintessia-unpublished', 'Le contenu doit être publié pour être analysé.' );
+		}
+		@set_time_limit( 120 );
+
+		if ( 'reading' === $step ) {
+			QUINTESSIA_Costs::reset();
+			$state = array( 'notes' => array(), 'costs' => array() );
+			$state = self::step_reading( $post_id, $state, $force );
+			if ( is_wp_error( $state ) ) {
+				return $state;
+			}
+			set_transient( self::state_key( $post_id ), $state, 1800 );
+			return 'collect';
+		}
+
+		$state = get_transient( self::state_key( $post_id ) );
+		if ( ! is_array( $state ) ) {
+			return new WP_Error( 'quintessia-state', 'État intermédiaire perdu, relancez l\'analyse.' );
+		}
+		QUINTESSIA_Costs::restore( $state['costs'] );
+
+		if ( 'collect' === $step ) {
+			$state = self::step_collect( $post_id, $state, $force );
+			if ( is_wp_error( $state ) ) {
+				delete_transient( self::state_key( $post_id ) );
+				return $state;
+			}
+			set_transient( self::state_key( $post_id ), $state, 1800 );
+			return 'group';
+		}
+
+		if ( 'group' === $step ) {
+			$result = self::step_group( $post_id, $state );
+			delete_transient( self::state_key( $post_id ) );
+			return $result;
+		}
+
+		return new WP_Error( 'quintessia-step', 'Étape inconnue : ' . $step );
+	}
+
+	private static function step_reading( $post_id, array $state, $force ) {
 		$article = QUINTESSIA_Article::read( $post_id );
 		$reading = QUINTESSIA_LLM::available() ? self::reading( $post_id, $article, $force ) : null;
-		$notes   = array();
 		if ( is_wp_error( $reading ) ) {
-			$notes[] = 'Lecture de l\'article par le moteur impossible : ' . $reading->get_error_message();
+			$state['notes'][] = 'Lecture de l\'article par le moteur impossible : ' . $reading->get_error_message();
 			$reading = null;
 		}
-		$topics = self::topics( $post_id, $reading );
+		$state['article'] = $article;
+		$state['reading'] = $reading;
+		$state['topics']  = self::topics( $post_id, $reading );
+		$state['costs']   = QUINTESSIA_Costs::all();
+		return $state;
+	}
 
-		$levers = array();
-		$all    = array();
+	private static function step_collect( $post_id, array $state, $force ) {
+		$url     = get_permalink( $post_id );
+		$levers  = array();
+		$all     = array();
 		foreach ( self::sources() as $key => $def ) {
-			$res            = call_user_func( array( $def[0], 'collect' ), $post_id, $url, $topics, $force );
+			$res            = call_user_func( array( $def[0], 'collect' ), $post_id, $url, $state['topics'], $force );
 			$levers[ $key ] = array( 'label' => $def[1], 'active' => $res['active'], 'message' => $res['message'], 'count' => count( $res['candidates'] ) );
 			$all            = array_merge( $all, $res['candidates'] );
 		}
 		if ( ! $all ) {
-			$notes[] = 'Aucune formulation collectée : vérifier les sources dans les réglages, ou les sujets cibles.';
+			$state['notes'][] = 'Aucune formulation collectée : vérifier les sources dans les réglages, ou les sujets cibles.';
 		}
+		$state['levers'] = $levers;
+		$state['all']    = $all;
+		$state['costs']  = QUINTESSIA_Costs::all();
+		return $state;
+	}
 
-		$merged = self::merge( $all );
+	private static function step_group( $post_id, array $state ) {
+		$url     = get_permalink( $post_id );
+		$merged  = self::merge( $state['all'] );
+		$levers  = $state['levers'];
+		$notes   = $state['notes'];
+		$article = $state['article'];
+		$reading = $state['reading'];
+
 		update_post_meta( $post_id, '_quintessia-candidates', array(
 			'date'   => current_time( 'mysql' ),
 			'count'  => count( $merged ),
@@ -515,7 +592,6 @@ class QUINTESSIA_Analyzer {
 		$groups   = self::score( $groups, $merged, $url );
 		$selected = self::select( $groups );
 
-		// Pages du site citées, tous groupes confondus.
 		$cited_pages = array();
 		foreach ( $groups as $g ) {
 			foreach ( $g['client_urls'] as $u ) {
@@ -529,14 +605,14 @@ class QUINTESSIA_Analyzer {
 			}
 		}
 
-		$real   = array_filter( $groups, function ( $g ) {
+		$real = array_filter( $groups, function ( $g ) {
 			return ! $g['hypothese'];
 		} );
 		$diag = array(
 			'version'     => QUINTESSIA_VERSION,
 			'date'        => current_time( 'mysql' ),
 			'url'         => $url,
-			'topics'      => $topics,
+			'topics'      => $state['topics'],
 			'levers'      => $levers,
 			'notes'       => $notes,
 			'article'     => array( 'source' => $article['source'], 'truncated' => $article['truncated'], 'chars' => mb_strlen( $article['text'] ), 'modified' => $article['modified'], 'stale' => $article['stale'] ),

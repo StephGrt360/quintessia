@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       QuintessIA
  * Description:       Par article : lecture du contenu, collecte des formulations réelles (Search Console, Bing Webmaster Tools, DataForSEO, Ahrefs en option), regroupement par intention et score des prompts selon la méthode prompt-finder, puis rédaction d'un bloc « L'essentiel » et d'une FAQ validés à la main.
- * Version:           2.2.9
+ * Version:           2.3.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Optimize 360
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'QUINTESSIA_VERSION', '2.2.9' );
+define( 'QUINTESSIA_VERSION', '2.3.0' );
 define( 'QUINTESSIA_FILE', __FILE__ );
 define( 'QUINTESSIA_DIR', plugin_dir_path( __FILE__ ) );
 define( 'QUINTESSIA_URL', plugin_dir_url( __FILE__ ) );
@@ -32,6 +32,7 @@ require_once QUINTESSIA_DIR . 'includes/class-generator.php';
 require_once QUINTESSIA_DIR . 'includes/class-metabox.php';
 require_once QUINTESSIA_DIR . 'includes/class-render.php';
 require_once QUINTESSIA_DIR . 'includes/class-cron.php';
+require_once QUINTESSIA_DIR . 'includes/class-updater.php';
 
 /**
  * Clés de méta utilisées par le plugin (préfixe _quintessia).
@@ -54,6 +55,7 @@ add_action( 'plugins_loaded', function () {
 	QUINTESSIA_Metabox::init();
 	QUINTESSIA_Render::init();
 	QUINTESSIA_Cron::init();
+	QUINTESSIA_Updater::init();
 } );
 
 function quintessia_maybe_migrate() {
