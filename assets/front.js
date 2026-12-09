@@ -10,6 +10,7 @@
 
 		var content = document.querySelector('[data-elementor-type="wp-post"]')
 			|| document.querySelector('.entry-content')
+			|| document.querySelector('.w-post-elm.post_content')
 			|| document.querySelector('.page-content')
 			|| document.querySelector('main');
 		if (!content) return;
@@ -20,16 +21,6 @@
 		for (var i = 0; i < h2s.length; i++) {
 			if (!h2s[i].closest('[class*="quintessia"]')) {
 				articleH2s.push(h2s[i]);
-			}
-		}
-
-		/* ── Summary: always at the very top of the content area ── */
-		if (summary) {
-			var isElementor = content.matches('[data-elementor-type]');
-			if (isElementor && articleH2s.length) {
-				articleH2s[0].before(summary);
-			} else {
-				content.prepend(summary);
 			}
 		}
 
