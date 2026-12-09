@@ -35,13 +35,13 @@
 			var existing = content.querySelector('.elementor-widget-n-accordion')
 				|| content.querySelector('.vc_tta-accordion');
 
+			var faqH2 = null;
 			if (!existing) {
 				for (var k = 0; k < articleH2s.length; k++) {
 					if (/question|faq/i.test(articleH2s[k].textContent)) {
-						existing = articleH2s[k].closest('.e-con.e-parent')
-							|| articleH2s[k].closest('.vc_row')
-							|| articleH2s[k].closest('section')
-							|| articleH2s[k].closest('.elementor-widget');
+						faqH2 = articleH2s[k];
+						existing = faqH2.closest('.e-con.e-parent')
+							|| faqH2.closest('.elementor-widget');
 						break;
 					}
 				}
@@ -50,10 +50,17 @@
 			if (existing) {
 				existing.before(faq);
 				existing.style.display = 'none';
+			} else if (faqH2) {
+				faqH2.before(faq);
+				var el = faqH2;
+				while (el && !(el !== faqH2 && /^H[1-2]$/.test(el.tagName)) && !el.closest('[class*="quintessia"]')) {
+					var nxt = el.nextElementSibling;
+					el.style.display = 'none';
+					el = nxt;
+				}
 			} else if (articleH2s.length) {
 				var lastH2 = articleH2s[articleH2s.length - 1];
 				var widget = lastH2.closest('.elementor-widget')
-					|| lastH2.closest('.vc_column-inner > *')
 					|| lastH2;
 				var anchor = widget;
 				var next = anchor.nextElementSibling;
