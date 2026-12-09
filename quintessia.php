@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       QuintessIA
  * Description:       Par article : lecture du contenu, collecte des formulations réelles (Search Console, Bing Webmaster Tools, DataForSEO, Ahrefs en option), regroupement par intention et score des prompts selon la méthode prompt-finder, puis rédaction d'un bloc « L'essentiel » et d'une FAQ validés à la main.
- * Version:           2.3.3
+ * Version:           2.3.4
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Optimize 360
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'QUINTESSIA_VERSION', '2.3.3' );
+define( 'QUINTESSIA_VERSION', '2.3.4' );
 define( 'QUINTESSIA_FILE', __FILE__ );
 define( 'QUINTESSIA_DIR', plugin_dir_path( __FILE__ ) );
 define( 'QUINTESSIA_URL', plugin_dir_url( __FILE__ ) );

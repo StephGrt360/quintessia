@@ -115,10 +115,10 @@ class QUINTESSIA_Settings {
 		}
 
 		if ( self::is_shared_network() ) {
-			$main = self::main_site_settings();
+			$main      = self::main_site_settings();
 			$local_raw = (array) get_option( self::OPTION, array() );
 			foreach ( self::NETWORK_KEYS as $nk ) {
-				if ( empty( $opts[ $nk ] ) && ! empty( $main[ $nk ] ) && ! array_key_exists( $nk, $local_raw ) ) {
+				if ( ! array_key_exists( $nk, $local_raw ) ) {
 					$opts[ $nk ] = $main[ $nk ];
 				}
 			}
@@ -173,8 +173,13 @@ class QUINTESSIA_Settings {
 	const NETWORK_KEYS = array(
 		'provider', 'anthropic_key', 'anthropic_model', 'openai_key', 'openai_model',
 		'mistral_key', 'mistral_model', 'price_in', 'price_out', 'usd_eur',
-		'gsc_sa_json', 'bing_key', 'dfs_login', 'dfs_password',
-		'ahrefs_key', 'ahrefs_unit_eur',
+		'gsc_enabled', 'gsc_sa_json', 'gsc_property', 'gsc_months',
+		'bing_enabled', 'bing_key',
+		'dfs_enabled', 'dfs_login', 'dfs_password', 'dfs_location', 'dfs_language', 'dfs_platform', 'dfs_limit', 'dfs_topics_max',
+		'ahrefs_enabled', 'ahrefs_key', 'ahrefs_unit_eur', 'sources', 'country', 'limit',
+		'own_domain', 'brand_terms', 'competitors',
+		'fetch_competitors', 'competitor_pages',
+		'fanout_share', 'prompts_max', 'cache_days',
 	);
 
 	public static function sanitize( $in ) {
@@ -322,7 +327,7 @@ class QUINTESSIA_Settings {
 		<div class="wrap quintessia-settings">
 			<h1>QuintessIA</h1>
 			<?php if ( self::is_shared_network() ) : ?>
-			<div class="notice notice-info inline"><p>Ce site fait partie d'un réseau Multisite. Les clés API et la configuration du moteur non renseignées ici sont héritées du <a href="<?php echo esc_url( get_admin_url( get_main_site_id(), 'options-general.php?page=quintessia' ) ); ?>">site principal</a>.</p></div>
+			<div class="notice notice-info inline"><p>Ce site fait partie d'un réseau Multisite. Les clés API, les sources activées et la configuration non renseignées ici sont héritées du <a href="<?php echo esc_url( get_admin_url( get_main_site_id(), 'options-general.php?page=quintessia' ) ); ?>">site principal</a>.</p></div>
 			<?php endif; ?>
 			<p>Par article : lecture du contenu, collecte des formulations réelles (Search Console, Bing, DataForSEO, Ahrefs en option), regroupement par intention, repérage des sites cités, note de chaque prompt sur 100, puis rédaction d'un bloc « L'essentiel » validé à la main.</p>
 
