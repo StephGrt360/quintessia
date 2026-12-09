@@ -23,11 +23,14 @@
 			}
 		}
 
-		/* ── Summary: insert before the first article h2 ── */
-		if (summary && articleH2s.length) {
-			articleH2s[0].before(summary);
-		} else if (summary) {
-			content.prepend(summary);
+		/* ── Summary: always at the very top of the content area ── */
+		if (summary) {
+			var isElementor = content.matches('[data-elementor-type]');
+			if (isElementor && articleH2s.length) {
+				articleH2s[0].before(summary);
+			} else {
+				content.prepend(summary);
+			}
 		}
 
 		/* ── FAQ: replace existing FAQ section or place at end ── */
